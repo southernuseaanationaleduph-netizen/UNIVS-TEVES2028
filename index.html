@@ -71,11 +71,6 @@ const sheetText=s=>val(s,/DATE OF APPLICATION|WHEN TO APPLY/i).trim().replace(/\
 const full=d=>d.length===7?d+'-01':d;
 const mine=m=>m.date&&(m.own||m.sure)?m.date:'';
 function schoolDates(s){const m=me(s),t=sheetText(s),a=(SCHED[t]||[]).map(([d,l])=>({date:full(d),l,month:d.length===7,note:t}));
- const look=val(s,/WHERE TO LOOK/i),c=look.match(/Check(?: from)? ([A-Z][a-z]{2})[a-z]* (20\d\d)/);
- let chk=c?iso(new Date(+c[2],MON.indexOf(c[1]),1)):'';
- if(/^URGENT/.test(t))chk='2027-03-01';
- if(!chk&&a.length){const d=new Date(a[0].date+'T00:00');d.setDate(d.getDate()-60);chk=iso(d)}
- if(chk)a.push({date:chk,l:'Double check the schedule',check:true,note:look||t});
  if(mine(m))a.push({date:m.date,l:'Closing date (yours)',sure:m.sure,note:t});
  if(m.sch)a.push({date:m.sch,l:'Scholarship',sure:m.schSure});
  if(m.exam)a.push({date:m.exam,l:'Exam',sure:m.examSure});
@@ -87,9 +82,11 @@ function events(){const a=[];
 function alerts(){const row=(s,why)=>`<div class="item" onclick="openS(${data.schools.indexOf(s)})">${logo(s)}<div>${esc(s.name)}<small>${esc(why)}</small></div></div>`;
  const live=data.schools.filter(s=>!out(s)),real=s=>schoolDates(s).filter(e=>!e.check);
  const none=live.filter(s=>!real(s).length);
- const due=live.filter(s=>schoolDates(s).some(e=>e.check&&days(e.date)<=0)&&!me(s).sure);
+ const look=s=>val(s,/WHERE TO LOOK/i)||(/^URGENT/.test(sheetText(s))?sheetText(s):'');
+ const when=s=>{const c=look(s).match(/([A-Z][a-z]{2})[a-z]* (20\d\d)/);return c?c[2]*12+MON.indexOf(c[1]):1e9};
+ const due=live.filter(s=>look(s)&&!me(s).sure).sort((x,y)=>when(x)-when(y));
  const box=(title,list,why)=>list.length?`<details><summary class="hind">${title} (${list.length})</summary>${list.map(s=>row(s,why(s))).join('')}</details><br>`:'';
- return box('Double check now',due,s=>val(s,/WHERE TO LOOK/i))+box('No dates scheduled yet',none,s=>sheetText(s)||'Nothing in the sheet')}
+ return box('No dates scheduled yet',none,s=>sheetText(s)||'Nothing in the sheet')+box('Double check the schedule',due,look)}
 async function api(body){
  const r=await fetch(url,{method:'POST',body:JSON.stringify(body)}).then(r=>r.json());
  if(!r.ok)throw Error(r.error);data=r}
@@ -117,9 +114,9 @@ function render(){
   <h2>Coming up</h2>${next.slice(0,8).map(evRow).join('')||'No upcoming dates yet. Add one in Calendar.'}`}
  if(tab==='Calendar'){const y=month.getFullYear(),m=month.getMonth(),pre=new Date(y,m,1).getDay(),len=new Date(y,m+1,0).getDate();
   let g=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<b>${d}</b>`).join('')+'<span></span>'.repeat(pre);
-  for(let d=1;d<=len;d++){const day=iso(new Date(y,m,d));g+=`<div class="day" onclick="$('ed').value='${day}';$('et').focus()">${d}${ev.filter(e=>e.date===day).map(e=>`<div class="ev ${e.red?'red':''}" title="${esc(e.title)}" style="border-color:${e.red?'var(--bad)':e.c}" ${e.i>=0?`onclick="event.stopPropagation();openS(${e.i})"`:''}>${e.i>=0?logo(data.schools[e.i]):''}${esc(e.title)}</div>`).join('')}</div>`}
+  for(let d=1;d<=len;d++){const day=iso(new Date(y,m,d));g+=`<div class="day" onclick="$('ed').value='${day}';$('et').focus()">${d}${ev.filter(e=>e.date===day&&!e.month).map(e=>`<div class="ev ${e.red?'red':''}" title="${esc(e.title)}" style="border-color:${e.red?'var(--bad)':e.c}" ${e.i>=0?`onclick="event.stopPropagation();openS(${e.i})"`:''}>${e.i>=0?logo(data.schools[e.i]):''}${esc(e.title)}</div>`).join('')}</div>`}
   v.innerHTML=`<div class="row"><button onclick="move(-1)">Previous</button><b>${MON[m]} ${y}</b><button onclick="move(1)">Next</button></div><div class="row">${Object.entries(COL).map(([k,c])=>`<span style="border-left:8px solid ${c};padding-left:4px">${k}</span>`).join('')}</div><div class="cal">${g}</div>
-  <div class="row"><input type="date" id="ed"><input id="et" aria-label="Name of the date"><button onclick="addEv()">Add date</button></div>${ev.filter(e=>e.date.startsWith(iso(month).slice(0,7))).map(evRow).join('')}`}
+  <div class="row"><input type="date" id="ed"><input id="et" aria-label="Name of the date"><button onclick="addEv()">Add date</button></div>${[['Exact dates this month',false],['This month, no exact day in your sheet',true]].map(([t,mo])=>{const l=ev.filter(e=>e.date.startsWith(iso(month).slice(0,7))&&!!e.month===mo);return l.length?`<h2>${t}</h2>`+l.map(evRow).join(''):''}).join('')}`}
  if(tab==='Schools'){const cs=[...new Set(data.schools.map(country))];
   v.innerHTML=`<div class="row"><span>Search</span><input aria-label="Search" value="${esc(F.q)}" onchange="F.q=this.value;render()"><select onchange="F.c=this.value;render()"><option value="">All countries</option>${opts(cs,F.c)}</select><select onchange="F.s=this.value;render()"><option value="">All statuses</option>${opts(STAT,F.s)}</select>${[['full','Full ride'],['air','Airfare'],['fee','Fee waiver']].map(([k,l])=>`<span><input type="checkbox" ${F[k]?'checked':''} onchange="F.${k}=this.checked;render()"> ${l}</span>`).join('')}<button onclick="compare()">Compare selected</button></div>
   ${data.schools.map((s,i)=>{const st=me(s).status||(s.red?'Not continuing':STAT[0]);
