@@ -49,7 +49,7 @@ const STARS=['','Dream','Target','Backup'];
 const DOCS=['Transcript','Passport','Certificates','Recommendation letters'];
 const MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const COL={PHILIPPINES:'#0b7a75',USA:'#2846b8',EUROPE:'#7b3fa0',ASIA:'#a85d00',OTHER:'#56637a'};
-const API_URL=''; // paste your /exec link between the quotes to skip the connect screen
+const API_URL='https://script.google.com/macros/s/AKfycbyZhjH7JEc2LlB3ojcJtDy4V_XIDGFHE3CS-GzoYm0MYQNL6Sq68PlTi_Z939EQQJwyeg/exec'; // paste your /exec link between the quotes to skip the connect screen
 let url,data,tab='Home',month=new Date(),picked=[],F={q:'',c:'',s:'',full:false,air:false,fee:false};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
