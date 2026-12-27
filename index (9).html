@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>College tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f1edff;--card:#fff;--ink:#1d1240;--mute:#5f547f;--line:#1d1240;--acc:#5b2be0;--pop:#ffd23f;--bad:#a80f2f;--badbg:#ffd6de;--warn:#ffe57a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#150f2b;--card:#231a45;--ink:#f3efff;--mute:#b4a9d8;--line:#8d7cc9;--acc:#b59cff;--bad:#ff9cae;--badbg:#541a2b;--warn:#54440d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:14px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+button,input,select,textarea,.btn{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:8px 12px;text-decoration:none;max-width:100%}
+button,.btn{cursor:pointer;font-weight:800;box-shadow:3px 3px 0 var(--line)}
+button:active,.btn:active{transform:translate(3px,3px);box-shadow:none}
+.on,.go{background:var(--acc);color:var(--bg)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);vertical-align:middle}
+textarea{width:100%;min-height:60px}
+h2{font-size:24px;font-weight:800;margin:22px 0 10px}
+.hero{background:var(--pop);color:#1d1240;border:3px solid var(--line);border-radius:22px;padding:18px;box-shadow:6px 6px 0 var(--line)}
+.hero b{display:block;font-size:clamp(56px,18vw,112px);line-height:1;font-weight:800}
+.item{display:flex;gap:10px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:14px;margin-bottom:8px;padding:10px;cursor:pointer}
+.item>div{flex:1;min-width:0}
+.item:hover{transform:rotate(-.4deg) scale(1.01)}
+.red{background:var(--badbg);color:var(--bad)}
+small{color:var(--mute);display:block}
+.logo{width:30px;height:30px;border-radius:9px;flex:none;display:inline-grid;place-items:center;font-size:10px;font-weight:800;color:#fff;overflow:hidden}
+.logo img{width:100%;height:100%;background:#fff}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.day{background:var(--card);border-radius:8px;min-height:72px;padding:3px;font-size:12px;cursor:pointer}
+.ev{border-left:4px solid;margin-top:2px;padding-left:3px;display:flex;gap:3px;align-items:center;white-space:nowrap;overflow:hidden}
+.ev .logo{width:16px;height:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+progress{accent-color:var(--acc);height:16px;flex:1}
+dialog{width:min(720px,96vw);max-height:92vh;background:var(--bg);color:var(--ink);border:3px solid var(--line);border-radius:20px;padding:16px}
+.hind{background:var(--warn);border:2px solid var(--line);padding:10px;border-radius:12px;font-weight:800}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:6px;vertical-align:top;text-align:left;min-width:150px}
+.scroll{overflow-x:auto}
+label{display:block;margin:8px 0 2px;color:var(--mute);font-size:13px}
+.bit{position:fixed;top:-12px;width:10px;height:16px;z-index:9;pointer-events:none;animation:fall 1.6s ease-in forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+</style></head><body>
+<main><nav id="nav"></nav><div id="view"></div></main>
+<dialog id="dlg"></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const STAT=['Not started','Preparing','Applied','Waiting','Accepted','Rejected','Not continuing'];
+const STARS=['','Dream','Target','Backup'];
+const DOCS=['Transcript','Passport','Certificates','Recommendation letters'];
+const MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const COL={PHILIPPINES:'#0b7a75',USA:'#2846b8',EUROPE:'#7b3fa0',ASIA:'#a85d00',OTHER:'#56637a'};
+const API_URL=''; // paste your /exec link between the quotes to skip the connect screen
+let url,data,tab='Home',month=new Date(),picked=[],F={q:'',c:'',s:'',full:false,air:false,fee:false};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const days=s=>Math.round((new Date(s+'T00:00')-new Date(iso(new Date())+'T00:00'))/864e5);
+const key=s=>'s|'+s.tab+'|'+s.name;
+const me=s=>data.app[key(s)]||{};
+const fld=(s,re)=>Object.keys(s.f).find(h=>re.test(h));
+const val=(s,re)=>s.f[fld(s,re)]||'';
+const country=s=>val(s,/^COUNTRY/i)||(/ASIA/i.test(s.tab)?'Other / Asia':s.tab.replace(/ UNIVERSITIES/,''));
+const color=c=>/PHIL/i.test(c)?COL.PHILIPPINES:/USA/i.test(c)?COL.USA:/EUROPE|UK|Turkey|Italy/i.test(c)?COL.EUROPE:/Asia|Japan|Korea|China|Taiwan|Hong|Brunei/i.test(c)?COL.ASIA:COL.OTHER;
+const out=s=>s.red||me(s).status==='Not continuing';
+const link=s=>{const u=me(s).site||val(s,/LINK/i);return /^https?:\/\/\S+$/.test(u.trim())?u.trim():''};
+const clean=n=>n.replace(/^\d+\.\s*/,'');
+function logo(s){const u=link(s),i=esc(clean(s.name).split(/\s+/).filter(w=>/^[A-Z]/.test(w)).map(w=>w[0]).join('').slice(0,3));
+ return `<span class="logo" style="background:${color(country(s))}">${u?`<img alt="${i}" src="https://www.google.com/s2/favicons?sz=64&domain=${esc(new URL(u).hostname)}" onerror="this.replaceWith(this.alt)">`:i}</span>`}
+function guess(t){
+ t=t.replace(/\([^)]*last[^)]*\)/gi,'');const by=t.search(/\b(by|Early:|deadline)/i);if(by>-1)t=t.slice(by);
+ const m=t.match(/(?:\b(\d{1,2})(?:\s*[–-]\s*\d{1,2})?\s+|(mid-))?\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*/);
+ if(m){const y=t.slice(m.index).match(/20\d\d/);return y?iso(new Date(+y[0],MON.indexOf(m[3]),+m[1]||(m[2]?15:1))):''}
+ const y=t.match(/mid-(20\d\d)/);return y?y[1]+'-07-01':''}
+function events(){const a=[];
+ data.schools.forEach((s,i)=>{const m=me(s),add=(date,type,sure)=>date&&a.push({date,title:clean(s.name)+': '+type,sure,i,c:color(country(s)),red:out(s)});
+  add(m.date||guess(val(s,/DATE OF APPLICATION|WHEN TO APPLY/i)),'application',m.sure);add(m.sch,'scholarship',m.schSure);add(m.exam,'exam',m.examSure)});
+ (data.app.events||[]).forEach((e,n)=>a.push({...e,n,c:COL.OTHER,sure:true}));
+ return a.sort((x,y)=>x.date.localeCompare(y.date))}
+async function api(body){
+ const r=await fetch(url,{method:'POST',body:JSON.stringify(body)}).then(r=>r.json());
+ if(!r.ok)throw Error(r.error);data=r}
+async function send(body){try{await api(body);
+  const dl=events().filter(e=>!e.red&&days(e.date)>=0).map(({date,title,sure})=>({date,title,sure:!!sure}));
+  if(JSON.stringify(dl)!==JSON.stringify(data.app.dl||[]))await api({action:'put',key:'dl',val:dl});
+  render();return true}catch(e){alert('Not saved or loaded: '+e.message);return false}}
+const put=(k,v)=>send({action:'put',key:k,val:v});
+function login(){$('view').innerHTML=`<div class="hero"><h2>Plug in your sheet</h2><label for="u">Web app link</label><div class="row"><input id="u" size="34" value="${esc(store('u'))}"><button class="go" onclick="start($('u').value)">Let’s go</button></div></div>`}
+function store(k,v){try{if(v!==undefined)localStorage['ct_'+k]=v;return localStorage['ct_'+k]||''}catch(e){return ''}}
+async function start(u){url=u.trim();
+ if(!url.startsWith('https://script.google.com/'))return login();
+ $('view').innerHTML='<h2>Loading…</h2>';if(await send({action:'get'}))store('u',url);else login()}
+function party(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const box=$('dlg').open?$('dlg'):document.body;
+ for(let n=0;n<70;n++){const b=document.createElement('i');b.className='bit';b.style.cssText=`left:${Math.random()*100}vw;background:hsl(${Math.random()*360} 90% 55%);animation-delay:${Math.random()/2}s`;box.append(b);setTimeout(()=>b.remove(),2300)}}
+const go=t=>{tab=t;render()};
+function evRow(e){const d=days(e.date),g=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&dates=${e.date.replace(/-/g,'')}/${iso(new Date(new Date(e.date+'T00:00').getTime()+864e5)).replace(/-/g,'')}`;
+ return `<div class="item ${e.red?'red':''}" ${e.i>=0?`onclick="openS(${e.i})"`:''}>${e.i>=0?logo(data.schools[e.i]):''}<div>${esc(e.title)}<small>${e.date}, ${d<0?-d+' days ago':d?'in '+d+' days':'today'}, ${e.sure?'Confirmed':'Estimated'}</small></div><a class="btn" target="_blank" rel="noopener" href="${g}" onclick="event.stopPropagation()">Add to Google</a>${e.n>=0?`<button onclick="delEv(${e.n})">Delete</button>`:''}</div>`}
+function render(){
+ $('nav').innerHTML=['Home','Calendar','Schools'].map(t=>`<button class="${t===tab?'on':''}" onclick="go('${t}')">${t}</button>`).join('')+'<button onclick="send({action:\'get\'})">Refresh</button>';
+ const ev=events(),v=$('view');
+ if(tab==='Home'){const next=ev.filter(e=>!e.red&&days(e.date)>=0),todo=data.app.todos||[];
+  const top=next[0];v.innerHTML=(top?`<div class="hero"><b>${days(top.date)}</b>days left: ${esc(top.title)} (${top.sure?'confirmed':'estimated'})</div>`:'')+`<h2>Today’s hit list</h2>${todo.map((t,n)=>`<div class="row"><input type="checkbox" onchange="doneTodo(${n})" aria-label="Done">${esc(t)}</div>`).join('')}${next.filter(e=>days(e.date)<=7).map(evRow).join('')}<div class="row"><input id="td" aria-label="New task"><button onclick="addTodo()">Add task</button></div>
+  <h2>Your run so far</h2>${STAT.map(x=>[x,data.schools.filter(s=>(me(s).status||(s.red?'Not continuing':STAT[0]))===x).length]).map(([x,n])=>`<div class="row"><progress max="${data.schools.length}" value="${n}"></progress>${x}: ${n}</div>`).join('')}
+  <h2>Coming up</h2>${next.slice(0,8).map(evRow).join('')||'No upcoming dates yet. Add one in Calendar.'}`}
+ if(tab==='Calendar'){const y=month.getFullYear(),m=month.getMonth(),pre=new Date(y,m,1).getDay(),len=new Date(y,m+1,0).getDate();
+  let g=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<b>${d}</b>`).join('')+'<span></span>'.repeat(pre);
+  for(let d=1;d<=len;d++){const day=iso(new Date(y,m,d));g+=`<div class="day" onclick="$('ed').value='${day}';$('et').focus()">${d}${ev.filter(e=>e.date===day).map(e=>`<div class="ev ${e.red?'red':''}" title="${esc(e.title)}" style="border-color:${e.red?'var(--bad)':e.c}" ${e.i>=0?`onclick="event.stopPropagation();openS(${e.i})"`:''}>${e.i>=0?logo(data.schools[e.i]):''}${esc(e.title)}</div>`).join('')}</div>`}
+  v.innerHTML=`<div class="row"><button onclick="move(-1)">Previous</button><b>${MON[m]} ${y}</b><button onclick="move(1)">Next</button></div><div class="row">${Object.entries(COL).map(([k,c])=>`<span style="border-left:8px solid ${c};padding-left:4px">${k}</span>`).join('')}</div><div class="cal">${g}</div>
+  <div class="row"><input type="date" id="ed"><input id="et" aria-label="Name of the date"><button onclick="addEv()">Add date</button></div>${ev.filter(e=>e.date.startsWith(iso(month).slice(0,7))).map(evRow).join('')}`}
+ if(tab==='Schools'){const cs=[...new Set(data.schools.map(country))];
+  v.innerHTML=`<div class="row"><span>Search</span><input aria-label="Search" value="${esc(F.q)}" onchange="F.q=this.value;render()"><select onchange="F.c=this.value;render()"><option value="">All countries</option>${opts(cs,F.c)}</select><select onchange="F.s=this.value;render()"><option value="">All statuses</option>${opts(STAT,F.s)}</select>${[['full','Full ride'],['air','Airfare'],['fee','Fee waiver']].map(([k,l])=>`<span><input type="checkbox" ${F[k]?'checked':''} onchange="F.${k}=this.checked;render()"> ${l}</span>`).join('')}<button onclick="compare()">Compare selected</button></div>
+  ${data.schools.map((s,i)=>{const st=me(s).status||(s.red?'Not continuing':STAT[0]);
+   if(!s.name.toLowerCase().includes(F.q.toLowerCase())||F.c&&country(s)!==F.c||F.s&&st!==F.s||F.full&&!/^(yes|possible)/i.test(val(s,/FULL (RIDE|SCHOL)/i))||F.air&&!/^yes/i.test(val(s,/AIRFARE/i))||F.fee&&!/^yes/i.test(val(s,/WAIVE/i)))return '';
+   return `<div class="item ${out(s)?'red':''}" onclick="openS(${i})"><input type="checkbox" aria-label="Compare" ${picked.includes(i)?'checked':''} onclick="event.stopPropagation();pick(${i},this)">${logo(s)}<div>${esc(s.name)}<small>${esc(country(s))}, ${st} ${STARS[me(s).star||0]}</small></div></div>`}).join('')}
+  <h2>Add a school</h2><div class="row"><select id="at">${opts(data.tabs,'')}</select><input id="an" aria-label="School name"><button onclick="addSchool()">Add school</button></div>`}
+}
+const opts=(a,c)=>a.map(x=>`<option ${x===c?'selected':''}>${esc(x)}</option>`).join('');
+const move=n=>{month=new Date(month.getFullYear(),month.getMonth()+n,1);render()};
+const addTodo=()=>$('td').value&&put('todos',[...data.app.todos||[],$('td').value]);
+const doneTodo=n=>(party(),put)('todos',data.app.todos.filter((_,i)=>i!==n));
+const addEv=()=>$('ed').value&&$('et').value&&put('events',[...data.app.events||[],{date:$('ed').value,title:$('et').value}]);
+const delEv=n=>confirm('Delete this date?')&&put('events',data.app.events.filter((_,i)=>i!==n));
+const addSchool=()=>$('an').value.trim()&&send({action:'add',tab:$('at').value,name:$('an').value.trim()});
+function pick(i,box){if(box.checked&&picked.length===3){box.checked=false;return alert('Compare up to 3 schools.')}picked=box.checked?[...picked,i]:picked.filter(x=>x!==i)}
+function compare(){if(picked.length<2)return alert('Tick 2 or 3 schools first.');const l=picked.map(i=>data.schools[i]),h=[...new Set(l.flatMap(s=>Object.keys(s.f)))];
+ $('dlg').innerHTML=`<button onclick="$('dlg').close()">Close</button><div class="scroll"><table><tr><th></th>${l.map(s=>`<th>${esc(s.name)}</th>`).join('')}</tr>${h.slice(1).map(k=>`<tr><th>${esc(k)}</th>${l.map(s=>`<td>${esc(s.f[k]||'')}</td>`).join('')}</tr>`).join('')}</table></div>`;$('dlg').showModal()}
+let cur,list;
+function openS(i){cur=data.schools[i];const m=me(cur);
+ list={req:m.req||val(cur,/APPLICATION REQS/i).split(/[,;]\s*/).filter(Boolean).map(t=>({t})),essay:m.essay||[],test:m.test||[]};
+ const date=(k,l,v)=>`<label>${l}</label><input type="date" id="${k}" value="${v||''}"> <select id="${k}S"><option value="">Estimated</option><option value="1" ${m[k==='date'?'sure':k+'Sure']?'selected':''}>Confirmed</option></select>`;
+ const hind=val(cur,/HINDRANCE/i),mail=(s,b)=>`<a class="btn" href="mailto:${esc(m.email||'')}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent('Dear Admissions Office,\n\nI am a Grade 11 student from the Philippines planning to apply to '+clean(cur.name)+'. '+b+'\n\nThank you,\n')}">${s}</a>`;
+ $('dlg').innerHTML=`<div class="row"><button onclick="$('dlg').close()">Close</button><button class="go" onclick="save()">Save changes</button></div><h2 class="${out(cur)?'red':''}">${logo(cur)} ${esc(cur.name)}</h2>${hind?`<div class="hind">Biggest hindrance: ${esc(hind)}</div>`:''}
+ <div class="row">${m.email?'':`<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(clean(cur.name)+' admissions email')}">Find email</a>`}${link(cur)?`<a class="btn" target="_blank" rel="noopener" href="${esc(link(cur))}">Official website</a>`:''}${mail('Fee waiver question','Is an application fee waiver available to international applicants, and how do I request it?')}${mail('Scholarship question','Which scholarships can international students get, do they cover airfare and housing, and what are the deadlines?')}</div>
+ <label>Application status</label><select id="st">${opts(STAT,m.status||(cur.red?'Not continuing':STAT[0]))}</select> <select id="star">${STARS.map((x,n)=>`<option value="${n}" ${n==m.star?'selected':''}>${x||'No priority'}</option>`).join('')}</select>
+ <label>University email</label><input id="email" type="email" value="${esc(m.email)}"><label>Website (if the sheet’s link is wrong)</label><input id="site" value="${esc(m.site)}">
+ ${date('date','Application date',m.date||guess(val(cur,/DATE OF APPLICATION|WHEN TO APPLY/i)))}${date('sch','Scholarship date',m.sch)}${date('exam','Exam date',m.exam)}
+ <h2>Documents</h2>${DOCS.map((d,n)=>`<div><input type="checkbox" class="doc" ${m.docs?.[n]?'checked':''}> ${d}</div>`).join('')}
+ <div id="lists"></div><h2>From your sheet</h2>${Object.entries(cur.f).slice(1).map(([h,v])=>`<label>${esc(h)}</label><textarea class="f" data-h="${esc(h)}">${esc(v)}</textarea>`).join('')}`;
+ lists();$('dlg').showModal()}
+function lists(){
+ const inp=(k,n,p,ph,area)=>area?`<label>${ph}</label><textarea aria-label="${ph}" onchange="list.${k}[${n}].${p}=this.value">${esc(list[k][n][p])}</textarea>`:`<span>${ph}</span><input aria-label="${ph}" value="${esc(list[k][n][p])}" onchange="list.${k}[${n}].${p}=this.value">`;
+ const sec=(k,title,row)=>`<h2>${title}</h2>${list[k].map((x,n)=>`<div class="row">${row(x,n)}<button onclick="list.${k}.splice(${n},1);lists()">Remove</button></div>`).join('')}<button onclick="list.${k}.push({});lists()">Add</button>`;
+ $('lists').innerHTML=sec('req','Requirements',(x,n)=>`<input type="checkbox" ${x.d?'checked':''} onchange="list.req[${n}].d=this.checked">${inp('req',n,'t','Requirement')}`)
+ +sec('essay','Essays',(x,n)=>inp('essay',n,'p','Prompt')+`<select onchange="list.essay[${n}].s=this.value">${opts(['Not started','Drafting','Revising','Final'],x.s)}</select>`+inp('essay',n,'d','Draft',1))
+ +sec('test','Tests',(x,n)=>inp('test',n,'t','SAT, IELTS, entrance exam')+inp('test',n,'s','Score'))}
+async function save(){
+ const fields={};document.querySelectorAll('.f').forEach(e=>{if(e.value!==cur.f[e.dataset.h])fields[e.dataset.h]=e.value});
+ const v={...list,status:$('st').value,star:+$('star').value,email:$('email').value,site:$('site').value,docs:[...document.querySelectorAll('.doc')].map(e=>e.checked)};
+ for(const [k,s] of [['date','sure'],['sch','schSure'],['exam','examSure']]){v[k]=$(k).value;v[s]=!!$(k+'S').value}
+ const stop=v.status==='Not continuing';
+ if(await send({action:'school',tab:cur.tab,name:cur.name,fields,val:v,red:stop?true:(me(cur).status||(cur.red?'Not continuing':''))==='Not continuing'?false:null})){$('dlg').close();if(v.status==='Accepted')party()}}
+API_URL||store('u')?start(API_URL||store('u')):login();
+</script></body></html>
