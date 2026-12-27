@@ -71,6 +71,7 @@ const sheetText=s=>val(s,/DATE OF APPLICATION|WHEN TO APPLY/i).trim().replace(/\
 const full=d=>d.length===7?d+'-01':d;
 const mine=m=>m.date&&(m.own||m.sure)?m.date:'';
 function schoolDates(s){const m=me(s),t=sheetText(s),a=(SCHED[t]||[]).map(([d,l])=>({date:full(d),l,month:d.length===7,note:t}));
+ if(m.opn){a.length=0;a.push({date:m.opn,l:'Applications open',sure:m.opnSure,note:t})}
  if(mine(m))a.push({date:m.date,l:'Closing date (yours)',sure:m.sure,note:t});
  if(m.sch)a.push({date:m.sch,l:'Scholarship',sure:m.schSure});
  if(m.exam)a.push({date:m.exam,l:'Exam',sure:m.examSure});
@@ -143,7 +144,7 @@ function openS(i){cur=data.schools[i];const m=me(cur);
  <div class="row">${m.email?'':`<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(clean(cur.name)+' admissions email')}">Find email</a>`}${link(cur)?`<a class="btn" target="_blank" rel="noopener" href="${esc(link(cur))}">Official website</a>`:''}${mail('Fee waiver question','Is an application fee waiver available to international applicants, and how do I request it?')}${mail('Scholarship question','Which scholarships can international students get, do they cover airfare and housing, and what are the deadlines?')}</div>
  <label>Application status</label><select id="st">${opts(STAT,m.status||(cur.red?'Not continuing':STAT[0]))}</select> <select id="star">${STARS.map((x,n)=>`<option value="${n}" ${n==m.star?'selected':''}>${x||'No priority'}</option>`).join('')}</select>
  <label>University email</label><input id="email" type="email" value="${esc(m.email)}"><label>Website (if the sheet’s link is wrong)</label><input id="site" value="${esc(m.site)}">
- ${`<div class="hind">Schedule<br>${schoolDates(cur).sort((a,b)=>a.date.localeCompare(b.date)).map(e=>esc(e.l)+': '+(e.month?e.date.slice(0,7):e.date)).join('<br>')||'No dates scheduled yet'}<br>Sheet says: ${esc(sheetText(cur))}</div>`}${date('date','Closing date (you add this)',mine(m))}}${date('sch','Scholarship date',m.sch)}${date('exam','Exam date',m.exam)}
+ ${`<div class="hind">Schedule<br>${schoolDates(cur).sort((a,b)=>a.date.localeCompare(b.date)).map(e=>esc(e.l)+': '+(e.month?e.date.slice(0,7):e.date)).join('<br>')||'No dates scheduled yet'}<br>Sheet says: ${esc(sheetText(cur))}</div>`}${date('opn','Opening date (yours replaces the sheet date)',m.opn)}${date('date','Closing date (you add this)',mine(m))}${date('sch','Scholarship date',m.sch)}${date('exam','Exam date',m.exam)}
  <h2>Documents</h2>${DOCS.map((d,n)=>`<div><input type="checkbox" class="doc" ${m.docs?.[n]?'checked':''}> ${d}</div>`).join('')}
  <div id="lists"></div><h2>From your sheet</h2>${Object.entries(cur.f).slice(1).map(([h,v])=>`<label>${esc(h)}</label><textarea class="f" data-h="${esc(h)}">${esc(v)}</textarea>`).join('')}`;
  lists();$('dlg').showModal()}
@@ -156,7 +157,7 @@ function lists(){
 async function save(){
  const fields={};document.querySelectorAll('.f').forEach(e=>{if(e.value!==cur.f[e.dataset.h])fields[e.dataset.h]=e.value});
  const v={...list,status:$('st').value,star:+$('star').value,email:$('email').value,site:$('site').value,docs:[...document.querySelectorAll('.doc')].map(e=>e.checked)};
- for(const [k,s] of [['date','sure'],['sch','schSure'],['exam','examSure']]){v[k]=$(k).value;v[s]=!!$(k+'S').value}v.own=!!v.date;
+ for(const [k,s] of [['opn','opnSure'],['date','sure'],['sch','schSure'],['exam','examSure']]){v[k]=$(k).value;v[s]=!!$(k+'S').value}v.own=!!v.date;
  const stop=v.status==='Not continuing';
  if(await send({action:'school',tab:cur.tab,name:cur.name,fields,val:v,red:stop?true:(me(cur).status||(cur.red?'Not continuing':''))==='Not continuing'?false:null})){$('dlg').close();if(v.status==='Accepted')party()}}
 API_URL||store('u')?start(API_URL||store('u')):login();
