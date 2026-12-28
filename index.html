@@ -38,6 +38,7 @@ dialog{width:min(720px,96vw);max-height:92vh;background:var(--bg);color:var(--in
 table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:6px;vertical-align:top;text-align:left;min-width:150px}
 .scroll{overflow-x:auto}
 label{display:block;margin:8px 0 2px;color:var(--mute);font-size:13px}
+.toast,#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:20}
 .bit{position:fixed;top:-12px;width:10px;height:16px;z-index:9;pointer-events:none;animation:fall 1.6s ease-in forwards}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
 </style></head><body>
@@ -85,9 +86,9 @@ let dueOpen=false;
 const opening=s=>schoolDates(s).find(e=>!/^(Scholarship|Exam|Closing)/.test(e.l));
 const mark=(s,x)=>put(key(s),{...me(s),...x,opnSure:true,checked:true});
 function confirmDate(i){const s=data.schools[i],e=opening(s);mark(s,{opn:e.date,opnMonth:!!e.month})}
-function changeDate(i){const d=$('n'+i).value;if(!d)return alert('Pick a date first.');mark(data.schools[i],{opn:d,opnMonth:false})}
+function changeDate(i){const d=$('n'+i).value;if(!d)return alert('Pick a date first.');month=new Date(d+'T00:00');mark(data.schools[i],{opn:d,opnMonth:false})}
 function fix(s){const i=data.schools.indexOf(s),e=opening(s);
- return `<span class="row" style="justify-content:flex-end" onclick="event.stopPropagation()"><b>${e?(e.month?MON[+e.date.slice(5,7)-1]+' '+e.date.slice(0,4):e.date):'No date yet'}</b>${e?`<button class="go" onclick="confirmDate(${i})">Confirm</button>`:''}<button onclick="$('c${i}').hidden=!$('c${i}').hidden">${e?'Change':'Add date'}</button><span id="c${i}" hidden><input type="date" id="n${i}" aria-label="New opening date" value="${e?e.date:''}"> <button onclick="changeDate(${i})">Save date</button></span></span>`}
+ return `<span class="row" style="justify-content:flex-end" onclick="event.stopPropagation()"><b>${e?(e.month?MON[+e.date.slice(5,7)-1]+' '+e.date.slice(0,4):e.date):'No date yet'}</b>${e?`<button class="go" onclick="confirmDate(${i})">Confirm</button>`:''}<button onclick="$('c${i}').hidden=!$('c${i}').hidden">${e?'Change':'Add date'}</button><span id="c${i}" hidden><input type="date" id="n${i}" aria-label="New opening date" value="${e?e.date:''}"> <button onclick="changeDate(${i})">Save and confirm</button></span></span>`}
 function alerts(){const row=(s,why,mark)=>`<div class="item" onclick="openS(${data.schools.indexOf(s)})">${logo(s)}<div>${esc(s.name)}<small>${esc(why)}</small></div>${mark?fix(s):''}</div>`;
  const live=data.schools.filter(s=>!out(s)),real=s=>schoolDates(s).filter(e=>!e.check);
  const none=live.filter(s=>!real(s).length);
@@ -98,17 +99,23 @@ function alerts(){const row=(s,why,mark)=>`<div class="item" onclick="openS(${da
  return box('No dates scheduled yet',none,s=>sheetText(s)||'Nothing in the sheet')+box('Double check the schedule',due,look)}
 async function api(body){
  const r=await fetch(url,{method:'POST',body:JSON.stringify(body)}).then(r=>r.json());
- if(!r.ok)throw Error(r.error);data=r}
-async function send(body){try{await api(body);
+ if(!r.ok)throw Error(r.error);data=r;Object.assign(data.app,pending)}
+const pending={};let chain=Promise.resolve(),busy=0;
+function send(body){busy++;toast('Saving, wait lang...');
+ return chain=chain.then(()=>run(body)).then(ok=>{if(!--busy)toast(ok?'Saved':'Not saved',true);return ok})}
+function toast(t,done){let e=$('toast');if(!e){e=document.createElement('div');e.id='toast';document.body.append(e)}e.textContent=t;e.hidden=false;clearTimeout(e.t);if(done)e.t=setTimeout(()=>e.hidden=true,2500)}
+onbeforeunload=e=>{if(busy)e.preventDefault()};
+async function run(body){try{await api(body);
   const dl=events().filter(e=>!e.red&&days(e.date)>=0).map(({date,title,sure})=>({date,title,sure:!!sure}));
   if(JSON.stringify(dl)!==JSON.stringify(data.app.dl||[]))await api({action:'put',key:'dl',val:dl});
   render();return true}catch(e){alert('Not saved or loaded: '+e.message);return false}}
-const put=(k,v)=>send({action:'put',key:k,val:v});
+function put(k,v){const old=data.app[k];pending[k]=data.app[k]=v;render();
+ return send({action:'put',key:k,val:v}).then(ok=>{if(pending[k]===v){delete pending[k];if(!ok){data.app[k]=old;render()}}return ok})}
 function login(){$('view').innerHTML=`<div class="hero"><h2>Plug in your sheet</h2><label for="u">Web app link</label><div class="row"><input id="u" size="34" value="${esc(store('u'))}"><button class="go" onclick="start($('u').value)">Let’s go</button></div></div>`}
 function store(k,v){try{if(v!==undefined)localStorage['ct_'+k]=v;return localStorage['ct_'+k]||''}catch(e){return ''}}
 async function start(u){url=u.trim();
  if(!url.startsWith('https://script.google.com/'))return login();
- $('view').innerHTML='<h2>Loading…</h2>';if(await send({action:'get'}))store('u',url);else login()}
+ $('view').innerHTML='<h2>Loading…</h2>';if(await send({action:'get'})){store('u',url);const f=events().find(e=>!e.red&&days(e.date)>=0);if(f){month=new Date(f.date+'T00:00');render()}}else login()}
 function party(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const box=$('dlg').open?$('dlg'):document.body;
  for(let n=0;n<70;n++){const b=document.createElement('i');b.className='bit';b.style.cssText=`left:${Math.random()*100}vw;background:hsl(${Math.random()*360} 90% 55%);animation-delay:${Math.random()/2}s`;box.append(b);setTimeout(()=>b.remove(),2300)}}
 const go=t=>{tab=t;render()};
@@ -124,7 +131,7 @@ function render(){
  if(tab==='Calendar'){const y=month.getFullYear(),m=month.getMonth(),pre=new Date(y,m,1).getDay(),len=new Date(y,m+1,0).getDate();
   let g=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<b>${d}</b>`).join('')+'<span></span>'.repeat(pre);
   for(let d=1;d<=len;d++){const day=iso(new Date(y,m,d));g+=`<div class="day" onclick="$('ed').value='${day}';$('et').focus()">${d}${ev.filter(e=>e.date===day).map(e=>`<div class="ev ${e.red?'red':''}" title="${esc(e.title)}" style="border-color:${e.red?'var(--bad)':e.c}" ${e.i>=0?`onclick="event.stopPropagation();openS(${e.i})"`:''}>${e.i>=0?logo(data.schools[e.i]):''}${esc(e.title)}</div>`).join('')}</div>`}
-  v.innerHTML=`<div class="row"><button onclick="move(-1)">Previous</button><b>${MON[m]} ${y}</b><button onclick="move(1)">Next</button></div><div class="row">${Object.entries(COL).map(([k,c])=>`<span style="border-left:8px solid ${c};padding-left:4px">${k}</span>`).join('')}</div><div class="cal">${g}</div>
+  v.innerHTML=`<div class="row"><button onclick="move(-1)">Previous</button><select aria-label="Month" onchange="month=new Date(this.value+'-01T00:00');render()">${[...new Set([...ev.map(e=>e.date.slice(0,7)),iso(month).slice(0,7)])].sort().map(k=>`<option value="${k}" ${k===iso(month).slice(0,7)?'selected':''}>${MON[+k.slice(5)-1]} ${k.slice(0,4)} (${ev.filter(e=>e.date.startsWith(k)).length})</option>`).join('')}</select><button onclick="move(1)">Next</button></div><div class="row">${Object.entries(COL).map(([k,c])=>`<span style="border-left:8px solid ${c};padding-left:4px">${k}</span>`).join('')}</div><div class="cal">${g}</div>
   <div class="row"><input type="date" id="ed"><input id="et" aria-label="Name of the date"><button onclick="addEv()">Add date</button></div>${ev.filter(e=>e.date.startsWith(iso(month).slice(0,7))).map(evRow).join('')}`}
  if(tab==='Schools'){const cs=[...new Set(data.schools.map(country))];
   v.innerHTML=`<div class="row"><span>Search</span><input aria-label="Search" value="${esc(F.q)}" onchange="F.q=this.value;render()"><select onchange="F.c=this.value;render()"><option value="">All countries</option>${opts(cs,F.c)}</select><select onchange="F.s=this.value;render()"><option value="">All statuses</option>${opts(STAT,F.s)}</select>${[['full','Full ride'],['air','Airfare'],['fee','Fee waiver']].map(([k,l])=>`<span><input type="checkbox" ${F[k]?'checked':''} onchange="F.${k}=this.checked;render()"> ${l}</span>`).join('')}<button onclick="compare()">Compare selected</button></div>
