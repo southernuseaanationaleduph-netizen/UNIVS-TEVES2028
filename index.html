@@ -85,18 +85,20 @@ function events(){const a=[];
 let dueOpen=false;
 const opening=s=>schoolDates(s).find(e=>!/^(Scholarship|Exam|Closing)/.test(e.l));
 const mark=(s,x)=>put(key(s),{...me(s),...x,opnSure:true,checked:true});
-function confirmDate(i){const s=data.schools[i],e=opening(s);mark(s,{opn:e.date,opnMonth:!!e.month})}
-function changeDate(i){const d=$('n'+i).value;if(!d)return alert('Pick a date first.');month=new Date(d+'T00:00');mark(data.schools[i],{opn:d,opnMonth:false})}
-function fix(s){const i=data.schools.indexOf(s),e=opening(s);
- return `<span class="row" style="justify-content:flex-end" onclick="event.stopPropagation()"><b>${e?(e.month?MON[+e.date.slice(5,7)-1]+' '+e.date.slice(0,4):e.date):'No date yet'}</b>${e?`<button class="go" onclick="confirmDate(${i})">Confirm</button>`:''}<button onclick="$('c${i}').hidden=!$('c${i}').hidden">${e?'Change':'Add date'}</button><span id="c${i}" hidden><input type="date" id="n${i}" aria-label="New opening date" value="${e?e.date:''}"> <button onclick="changeDate(${i})">Save and confirm</button></span></span>`}
+const draft={}; // dates picked but not yet saved
+function done(i){const s=data.schools[i],e=opening(s),d=$('n'+i).value;
+ if(!d)return alert('Pick the opening date first.');
+ delete draft[key(s)];mark(s,{opn:d,opnMonth:!!e&&e.date===d&&!!e.month,checked2:true})}
+function fix(s){const i=data.schools.indexOf(s),e=opening(s),v=draft[key(s)]??(e?e.date:'');
+ return `<span class="row" onclick="event.stopPropagation()"><input type="date" class="od" id="n${i}" aria-label="Opening date" value="${v}" oninput="draft[key(data.schools[${i}])]=this.value">${link(s)?`<a class="btn" target="_blank" rel="noopener" href="${esc(link(s))}">Website</a>`:''}<button class="go" onclick="done(${i})">CHECKED</button></span>`}
 function alerts(){const row=(s,why,mark)=>`<div class="item" onclick="openS(${data.schools.indexOf(s)})">${logo(s)}<div>${esc(s.name)}<small>${esc(why)}</small></div>${mark?fix(s):''}</div>`;
  const live=data.schools.filter(s=>!out(s)),real=s=>schoolDates(s).filter(e=>!e.check);
  const none=live.filter(s=>!real(s).length);
  const look=s=>val(s,/WHERE TO LOOK/i)||(/^URGENT/.test(sheetText(s))?sheetText(s):'');
  const when=s=>{const c=look(s).match(/([A-Z][a-z]{2})[a-z]* (20\d\d)/);return c?c[2]*12+MON.indexOf(c[1]):1e9};
- const due=live.filter(s=>look(s)&&!me(s).sure&&!me(s).checked).sort((x,y)=>when(x)-when(y));
+ const due=live.filter(s=>!me(s).checked2).sort((x,y)=>when(x)-when(y));
  const box=(title,list,why)=>list.length?`<details ${title.startsWith('Double')&&dueOpen?'open':''} ${title.startsWith('Double')?'ontoggle="dueOpen=this.open"':''}><summary class="hind">${title} (${list.length})</summary>${list.map(s=>row(s,why(s),title.startsWith('Double'))).join('')}</details><br>`:'';
- return box('No dates scheduled yet',none,s=>sheetText(s)||'Nothing in the sheet')+box('Double check the schedule',due,look)}
+ return box('No dates scheduled yet',none,s=>sheetText(s)||'Nothing in the sheet')+box('Double check the schedule',due,s=>look(s)||sheetText(s))}
 async function api(body){
  const r=await fetch(url,{method:'POST',body:JSON.stringify(body)}).then(r=>r.json());
  if(!r.ok)throw Error(r.error);data=r;Object.assign(data.app,pending)}
@@ -108,7 +110,7 @@ onbeforeunload=e=>{if(busy)e.preventDefault()};
 async function run(body){try{await api(body);
   const dl=events().filter(e=>!e.red&&days(e.date)>=0).map(({date,title,sure})=>({date,title,sure:!!sure}));
   if(JSON.stringify(dl)!==JSON.stringify(data.app.dl||[]))await api({action:'put',key:'dl',val:dl});
-  render();return true}catch(e){alert('Not saved or loaded: '+e.message);return false}}
+  if(document.activeElement?.className!=='od')render();return true}catch(e){alert('Not saved or loaded: '+e.message);return false}}
 function put(k,v){const old=data.app[k];pending[k]=data.app[k]=v;render();
  return send({action:'put',key:k,val:v}).then(ok=>{if(pending[k]===v){delete pending[k];if(!ok){data.app[k]=old;render()}}return ok})}
 function login(){$('view').innerHTML=`<div class="hero"><h2>Plug in your sheet</h2><label for="u">Web app link</label><div class="row"><input id="u" size="34" value="${esc(store('u'))}"><button class="go" onclick="start($('u').value)">Let’s go</button></div></div>`}
@@ -160,7 +162,7 @@ function openS(i){cur=data.schools[i];const m=me(cur);
  <label>Application status</label><select id="st">${opts(STAT,m.status||(cur.red?'Not continuing':STAT[0]))}</select> <select id="star">${STARS.map((x,n)=>`<option value="${n}" ${n==m.star?'selected':''}>${x||'No priority'}</option>`).join('')}</select>
  <label>University email</label><input id="email" type="email" value="${esc(m.email)}"><label>Website (if the sheet’s link is wrong)</label><input id="site" value="${esc(m.site)}">
  ${`<div class="hind">Schedule<br>${schoolDates(cur).sort((a,b)=>a.date.localeCompare(b.date)).map(e=>esc(e.l)+': '+(e.month?e.date.slice(0,7):e.date)).join('<br>')||'No dates scheduled yet'}<br>Sheet says: ${esc(sheetText(cur))}</div>`}${date('opn','Opening date (yours replaces the sheet date)',m.opn)}${date('date','Closing date (you add this)',mine(m))}${date('sch','Scholarship date',m.sch)}${date('exam','Exam date',m.exam)}
- <div class="row"><input type="checkbox" id="chk" ${m.checked?'checked':''}> Done checking the schedule</div><h2>Documents</h2>${DOCS.map((d,n)=>`<div><input type="checkbox" class="doc" ${m.docs?.[n]?'checked':''}> ${d}</div>`).join('')}
+ <div class="row"><input type="checkbox" id="chk" ${m.checked2?'checked':''}> Done checking the schedule</div><h2>Documents</h2>${DOCS.map((d,n)=>`<div><input type="checkbox" class="doc" ${m.docs?.[n]?'checked':''}> ${d}</div>`).join('')}
  <div id="lists"></div><h2>From your sheet</h2>${Object.entries(cur.f).slice(1).map(([h,v])=>`<label>${esc(h)}</label><textarea class="f" data-h="${esc(h)}">${esc(v)}</textarea>`).join('')}`;
  lists();$('dlg').showModal()}
 function lists(){
@@ -171,7 +173,7 @@ function lists(){
  +sec('test','Tests',(x,n)=>inp('test',n,'t','SAT, IELTS, entrance exam')+inp('test',n,'s','Score'))}
 async function save(){
  const fields={};document.querySelectorAll('.f').forEach(e=>{if(e.value!==cur.f[e.dataset.h])fields[e.dataset.h]=e.value});
- const v={...list,checked:$('chk').checked,status:$('st').value,star:+$('star').value,email:$('email').value,site:$('site').value,docs:[...document.querySelectorAll('.doc')].map(e=>e.checked)};
+ const v={...list,checked2:$('chk').checked,status:$('st').value,star:+$('star').value,email:$('email').value,site:$('site').value,docs:[...document.querySelectorAll('.doc')].map(e=>e.checked)};
  for(const [k,s] of [['opn','opnSure'],['date','sure'],['sch','schSure'],['exam','examSure']]){v[k]=$(k).value;v[s]=!!$(k+'S').value}v.own=!!v.date;v.opnMonth=!!me(cur).opnMonth&&v.opn===me(cur).opn;
  const stop=v.status==='Not continuing';
  if(await send({action:'school',tab:cur.tab,name:cur.name,fields,val:v,red:stop?true:(me(cur).status||(cur.red?'Not continuing':''))==='Not continuing'?false:null})){$('dlg').close();if(v.status==='Accepted')party()}}
