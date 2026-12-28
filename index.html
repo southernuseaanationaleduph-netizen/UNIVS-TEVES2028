@@ -72,7 +72,13 @@ const SCHED={"Around March 2027 (last: 3–30 Mar 2026). Exam around Aug 2027":[
 const sheetText=s=>val(s,/DATE OF APPLICATION|WHEN TO APPLY/i).trim().replace(/\s+/g,' ');
 const full=d=>d.length===7?d+'-01':d;
 const mine=m=>m.date&&(m.own||m.sure)?m.date:'';
+// rough month for eliminated schools, so they still appear in red
+function sheetDate(t){t=t.replace(/\([^)]*\)/g,'');
+ const m=t.match(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/),y=m&&t.slice(m.index).match(/20\d\d/);
+ if(y)return iso(new Date(+y[0],MON.indexOf(m[1]),1));
+ const s=t.match(/(early|mid|late)[ -](20\d\d)/i);return s?s[2]+{early:'-01',mid:'-06',late:'-10'}[s[1].toLowerCase()]+'-01':''}
 function schoolDates(s){const m=me(s),t=sheetText(s),a=(SCHED[t]||[]).map(([d,l])=>({date:full(d),l,month:d.length===7,note:t}));
+ if(out(s)&&!a.length){const d=sheetDate(t);if(d)a.push({date:d,month:true,l:'Not continuing',note:t})}
  if(m.opn){a.length=0;a.push({date:m.opn,month:m.opnMonth,l:'Applications open',sure:m.opnSure,note:t})}
  if(mine(m))a.push({date:m.date,l:'Closing date (yours)',sure:m.sure,note:t});
  if(m.sch)a.push({date:m.sch,l:'Scholarship',sure:m.schSure});
